@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Catch Rush+ — v2.7</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+
+<style>
+/* ================== Visual theme & layout ================== */
+:root {
+  --bg-1: #0f2f66;
+  --bg-2: #2266d1;
+  --accent: #ffbf47;
+  --danger: #ff6060;
+  --hud-width: min(90vw, 480px); 
+  --time-slow: #47ffbf; 
+  --nuke: #ff6666;
+  --magnet-color: #d0baff;
+  --multiplier-color: #ffeeaa; 
+}
+*{box-sizing:border-box;font-family:'Poppins',system-ui,Arial,sans-serif}
+body{ margin:18px; display:flex; flex-direction:column; align-items:center; gap:12px;
+  background:linear-gradient(180deg,var(--bg-1),var(--bg-2)); color:#fff; -webkit-font-smoothing:antialiased;
+}
+h1{ margin:0; font-size:20px; font-weight:700; letter-spacing:.6px }
+
+/* Game area (responsive but compact) */
+.game-area{ width:var(--hud-width); max-width:94vw; height:460px; border-radius:12px; position:relative;
+  background: #0e2a47; 
+  transition: background-color 0.8s ease-in-out; 
+  border:1px solid rgba(255,255,255,0.06); overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,0.45);
+  user-select:none;
+}
+
+/* HUD top */
+.hud{ position:absolute; left:10px; right:10px; top:8px; display:flex; justify-content:space-between; align-items:flex-start; gap:8px; z-index:150; }
+.hud .left{ display:flex; gap:8px; align-items:center; font-size:13px; flex-direction:column; align-items:flex-start; }
+.hud .score-row{ display:flex; align-items:center; gap:8px; }
+.hud .center { position:absolute; left:50%; transform:translateX(-50%); top:-2px; font-size:14px; font-weight:700; }
+.hud .level-badge{ margin-top:6px; background:rgba(0,0,0,0.18); padding:4px 8px; border-radius:8px; color:var(--accent); font-weight:700; font-size:12px; }
+
+/* stacked timers appear at right column */
+.timers{ display:flex; flex-direction:column; gap:6px; align-items:flex-end; font-size:12px; }
+.timer { padding:4px 8px; border-radius:8px; background:rgba(0,0,0,0.12); color:#fff; min-width:92px; text-align:right; font-weight:600; }
+.timer.hidden{ display:none; }
+.timer.warn { color:var(--danger); text-shadow:0 0 8px rgba(255,80,80,0.8); }
+.timer#slowTimer{ color:var(--time-slow) } 
+.timer#magnetTimer{ color:var(--magnet-color) } 
+.timer#multiplierTimer{ color:var(--multiplier-color) } 
+
+
+/* speed note */
+.speed-note { position:absolute; left:10px; top:3px; font-size:12px; color:#eaf2ff; background:rgba(0,0,0,0.12); padding:4px 8px; border-radius:8px; opacity:0; transition:opacity .35s ease; z-index:160; }
+.speed-note.show{ opacity:1; }
+
+/* Next-level countdown below time */
+.next-level { position:absolute; left:50%; transform:translateX(-50%); top:28px; font-size:13px; color:#fff7cc; background:rgba(0,0,0,0.12); padding:4px 8px; border-radius:8px; opacity:0; transition:opacity .25s ease; z-index:155; }
+.next-level.show{ opacity:1; }
+
+/* basket */
+.basket{ position:absolute; bottom:14px; left:0; width:68px; height:32px;
+  background:linear-gradient(180deg,#ffd07a,#ffb347); border-radius:12px; display:flex; align-items:center; justify-content:center;
+  color:#111; font-size:22px; box-shadow:0 6px 16px rgba(0,0,0,0.35); z-index:120; }
+
+/* falling item */
+.item{ position:absolute; width:30px; height:30px; font-size:22px; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:80; will-change:transform; }
+
+/* pop */
+.pop{ position:absolute; font-size:13px; font-weight:700; color:var(--accent); text-shadow:0 2px 6px rgba(0,0,0,0.45); z-index:200; opacity:0; transform:translateY(0); transition:all .45s ease-out; pointer-events:none; }
+
+/* overlay + start animation */
+.overlay{ position:absolute; inset:0; z-index:220; background: rgba(4,10,25,0.6); display:flex; align-items:center; justify-content:center; flex-direction:column; gap:14px; color:white; padding:18px; }
+.overlay.hidden{ display:none; }
+.start-title{ font-size:24px; font-weight:800; transform:scale(.95); opacity:0; transition:all .6s cubic-bezier(.2,.9,.2,1); }
+.start-title.show{ transform:scale(1); opacity:1; }
+.start-cta{ background:linear-gradient(180deg,#34d399,#10b981); border:none; padding:12px 16px; border-radius:12px; font-weight:700; color:#042014; cursor:pointer; transform:translateY(18px); opacity:0; transition:all .45s cubic-bezier(.2,.9,.2,1); }
+.start-cta.show{ transform:translateY(0); opacity:1; }
+.overlay .small{ font-size:12px; opacity:0.9; }
+
+/* Game over modal styling */
+.game-over-modal {
+    background: rgba(0,0,0,0.7);
+    padding: 24px;
+    border-radius: 12px;
+    border: 2px solid var(--accent);
+    text-align: center;
+    max-width: 90%;
+    transform: scale(0.9);
+    opacity: 0;
+    transition: all 0.4s cubic-bezier(0.2, 0.9, 0.2, 1);
+    display: flex; 
+    flex-direction: column;
+    align-items: center; 
+    gap: 16px; 
+}
+.game-over-modal.show {
+    transform: scale(1);
+    opacity: 1;
+}
+.game-over-modal .title {
+    font-size: 24px;
+    font-weight: 800;
+    margin-bottom: 10px;
+}
+.game-over-modal .details {
+    font-size: 16px;
+    margin-bottom: 0; 
+    color: #eee;
+}
+.game-over-modal .details strong {
+    color: var(--accent);
+}
+.game-over-modal .btn-primary {
+    min-width: 140px; 
+}
+
+
+/* controls / menu */
+.controls{ width:var(--hud-width); max-width:94vw; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.controls .left{ display:flex; gap:8px; }
+.btn-primary{ background:linear-gradient(180deg,#2ecc71,#28a745); border:none; color:#032013; padding:10px 12px; border-radius:8px; font-weight:700; cursor:pointer; }
+.btn-ghost{ background:transparent; border:1px solid rgba(255,255,255,0.10); color:#fff; padding:10px; border-radius:8px; cursor:pointer; }
+.icon-btn{ background:rgba(255,255,255,0.03); border:none; padding:8px; border-radius:8px; color:#fff; }
+
+/* menu panel and new tabbed structure */
+.menu-panel{ width:var(--hud-width); max-width:94vw; background:rgba(0,0,0,0.45); color:#fff; padding:12px; border-radius:10px; border:1px solid rgba(255,255,255,0.06); }
+.menu-tabs{ display:flex; gap:8px; margin-bottom:10px; overflow-x: auto; padding-bottom: 4px;}
+.menu-tab{ background:rgba(255,255,255,0.08); border:none; color:#fff; padding:8px 12px; border-radius:8px; font-weight:600; cursor:pointer; transition:background .2s; white-space: nowrap; }
+.menu-tab.active{ background:var(--accent); color:#111; }
+.menu-content .section { padding:8px; border:1px solid rgba(255,255,255,0.06); border-radius:8px; background:rgba(0,0,0,0.1); }
+.menu-content .section.hidden{ display:none; }
+/* ADDED MAX HEIGHT AND SCROLLING */
+.changelog { max-height: 200px; overflow-y: auto; padding-right: 8px; }
+.changelog ul{ margin:0; padding-left:20px; font-size:13px; margin-top:8px; }
+.changelog li{ margin-bottom:4px; }
+.menu-content strong{ color:var(--accent); }
+.menu-content a{ color:var(--accent); text-decoration:none; }
+
+/* responsive tweak */
+@media (max-width:360px){ :root{ --hud-width:300px } .game-area{ height:420px } .speed-note{ top:40px } }
+</style>
+</head>
+<body>
+
+<h1>Catch Rush+</h1>
+
+<div class="controls">
+  <div class="left">
+    <button id="menuBtn" class="btn-ghost">☰ Menu</button>
+    <button id="pauseBtn" class="icon-btn" style="display:none">⏸️ Pause</button>
+    <button id="stopBtn" class="btn-ghost" style="display:none">Stop</button>
+  </div>
+
+  <div class="right">
+    <button id="musicBtn" class="icon-btn">🎵</button>
+    <button id="vibrateBtn" class="icon-btn">🔔</button>
+  </div>
+</div>
+
+<div id="menuPanel" class="menu-panel" style="display:none">
+  <div class="menu-tabs">
+    <button class="menu-tab active" data-section="info">Game Info</button>
+    <button class="menu-tab" data-section="powerups">Power-ups</button>
+    <button class="menu-tab" data-section="changelog">Changelog</button>
+    <button class="menu-tab" data-section="support">Support</button>
+  </div>
+  
+  
+  <div class="menu-content">
+    <div id="infoSection" class="section">
+      <div style="font-weight:700">How to Play</div>
+      <div style="margin-top:8px;font-size:13px">Catch Rush+ is an endless arcade game where speed and precision are key. Use your mouse/tap to move the basket. Catch **stars** (⭐), avoid **bombs** (💣).</div>
+      <div style="margin-top:10px;font-size:13px">The game gets faster every **60 seconds** as the level increases. Collect **power-ups** to help you survive!</div>
+      <div style="margin-top:10px;font-size:13px">Version: <strong>2.7 (Power-up Rebalance)</strong></div>
+      <div style="font-size:13px">Made/Concept by: <strong>Norwell</strong></div>
+    </div>
+    
+    <div id="powerupsSection" class="section hidden">
+        <div style="font-weight:700; margin-bottom: 8px;">Power-up Effects and Duration</div>
+        <ul style="padding-left: 18px; list-style: none; margin-top: 0; margin-bottom: 0;">
+            <li style="margin-bottom: 12px; display: flex; align-items: flex-start; gap: 8px;">
+                <span style="font-size: 18px;">🛡️</span> 
+                <div style="font-size: 13px;">**Shield (8s):** Protects against the next Bomb (💣). Bomb catch gives +1 score.</div>
+            </li>
+            <li style="margin-bottom: 12px; display: flex; align-items: flex-start; gap: 8px;">
+                <span style="font-size: 18px;">🍋</span> 
+                <div style="font-size: 13px;">**Double Score (5s):** Doubles the points received from Stars (⭐).</div>
+            </li>
+            <li style="margin-bottom: 12px; display: flex; align-items: flex-start; gap: 8px;">
+                <span style="font-size: 18px;">⏳</span> 
+                <div style="font-size: 13px;">**Time Slow (7s):** Reduces the falling speed of all items to **40%** of normal speed.</div>
+            </li>
+            <li style="margin-bottom: 12px; display: flex; align-items: flex-start; gap: 8px;">
+                <span style="font-size: 18px;">🧲</span> 
+                <div style="font-size: 13px;">**Magnet (3s):** Gently pulls nearby Stars (⭐) toward the basket and pushes Bombs (💣) away.</div>
+            </li>
+            <li style="margin-bottom: 12px; display: flex; align-items: flex-start; gap: 8px;">
+                <span style="font-size: 18px;">🏆</span> 
+                <div style="font-size: 13px;">**Triple Multiplier (3s):** Triples the points received from Stars (⭐). *Stacks multiplicatively with Double Score.*</div>
+            </li>
+            <li style="margin-bottom: 0; display: flex; align-items: flex-start; gap: 8px;">
+                <span style="font-size: 18px;">☢️</span> 
+                <div style="font-size: 13px;">**Nuke (Instant):** Destroys all visible items. Grants points for all destroyed Stars (⭐).</div>
+            </li>
+        </ul>
+    </div>
+
+    <div id="changelogSection" class="section hidden">
+      <div style="font-weight:700">Recent Updates</div>
+      <div id="changelogContent" class="changelog"></div>
+    </div>
+    
+    <div id="supportSection" class="section hidden">
+      <div style="font-weight:700">Report Bugs & Feedback</div>
+      <div style="margin-top:8px;font-size:13px">Found an issue or have a suggestion? Send a message to the developer:</div>
+      <div style="margin-top:12px;font-size:14px;font-weight:600;text-align:center">
+        Email: <a href="mailto:Norwell20.official@gmail.com">Norwell20.official@gmail.com</a>
+      </div>
+      <div style="margin-top:12px;font-size:13px;opacity:0.8">Please include your device and browser information when reporting a bug.</div>
+    </div>
+
+  </div>
+</div>
+
+<div class="game-area" id="gameArea" aria-label="Catch Rush game">
+  <div class="hud">
+    <div class="left">
+      <div class="score-row">Score: <strong id="score" style="margin-left:8px">0</strong></div>
+      <div class="level-badge" style="margin-top:8px">Level <span id="levelDisplay">1</span></div>
+    </div>
+
+    <div class="center">Time: <span id="timeDisplay">00:00</span></div>
+
+    <div class="right timers">
+      <div id="shieldTimer" class="timer hidden">🛡️ Shield: 0s</div>
+      <div id="doubleTimer" class="timer hidden">🍋 Double: 0s</div>
+      <div id="slowTimer" class="timer hidden">⏳ Slow: 0s</div>
+      <div id="magnetTimer" class="timer hidden">🧲 Magnet: 0s</div>
+      <div id="multiplierTimer" class="timer hidden">🏆 Multiplier: 0s</div> 
+    </div>
+  </div>
+
+  <div id="nextLevel" class="next-level" aria-hidden="true"></div>
+
+  <div id="speedNote" class="speed-note" aria-hidden="true"></div>
+
+  <div id="basket" class="basket">🧺</div>
+
+  <div id="popContainer" aria-hidden="true"></div>
+
+  <div id="overlay" class="overlay">
+    
+    <div id="startScreen" style="display:flex;flex-direction:column;align-items:center;gap:12px">
+      <div id="startTitle" class="start-title">Catch Rush+</div>
+      <div style="display:flex;gap:8px">
+        <button id="startBtn" class="start-cta">Start Game</button>
+      </div>
+      <div class="small" style="font-size:13px;color:rgba(255,255,255,0.85)">Catch stars, avoid bombs. Utilize the 6 power-ups to maximize your score and time!</div>
+    </div>
+
+    <div id="pauseScreen" style="display:none;flex-direction:column;align-items:center;gap:12px">
+      <div style="font-size:18px;font-weight:700">Paused</div>
+      <div style="display:flex;gap:8px">
+        <button id="resumeBtn" class="btn-primary">Resume</button>
+        <button id="stopFromOverlay" class="btn-ghost">Stop</button>
+      </div>
+    </div>
+
+    <div id="gameOverScreen" class="game-over-modal" style="display:none">
+        <div class="title">GAME OVER! 💥</div>
+        
+        <div class="details">
+            <p>Final Score: <strong id="finalScore">0</strong></p>
+            <p>Time Survived: <strong id="finalTime">00:00</strong></p>
+            <p id="highScoreMessage" style="margin-top:10px;color:var(--accent);font-weight:700;display:none">🎉 NEW HIGH SCORE! 🎉</p>
+        </div>
+        
+        <button id="restartBtn" class="btn-primary">Play Again</button> 
+    </div>
+
+  </div>
+</div>
+
+<div class="scorebar">High Score: <span id="highScore">0</span> | Missed: <span id="missed">0</span>/25</div>
+
+<audio id="bgMusic" loop preload="auto">
+  <source src="https://www.bensound.com/bensound-music/bensound-ukulele.mp3" type="audio/mpeg">
+</audio>
+
+<script>
+/* ================== Catch Rush+ v2.7 (Power-up Rebalance) ==================
+   - Shield duration increased to 8 seconds.
+   - Double Score (Lemon) duration increased to 5 seconds.
+   - Separate config values introduced for power-up durations.
+   ======================================================================= */
+
+/* === CONFIG (tweak values here) === */
+const CONFIG = {
+  initialDropInterval: 1000,
+  levelIncreaseSeconds: 60,
+  levelCap: 5, 
+  dropIntervalDecreasePerLevel: 100,
+  minDropInterval: 250,
+  baseFallDuration: 2200,
+  fallDurationDecreasePerLevel: 140,
+  minFallDuration: 650,
+  
+  // === POWER-UP DURATIONS (UPDATED) ===
+  powerupDuration: 3,        // Used for Magnet and Multiplier (3s)
+  shieldDuration: 8,         // New Shield duration (8s)
+  doubleDuration: 5,         // New Double Score duration (5s)
+  slowTimeDuration: 7,       // Time Slow duration (7s)
+  // ====================================
+
+  slowTimeFactor: 0.4, 
+  speedNoteFadeMs: 5000,
+  basketBaseSpeed: 0.2,
+  basketSpeedScale: 1.2,
+  nextLevelCountdownSeconds: 10, 
+  powerupWarnSeconds: 5,
+  levelBackgrounds: [
+    '#0e2a47', // Index 0 (Deep Blue/Navy)
+    '#2c1a4d', // Index 1 (Dark Violet/Indigo)
+    '#47221e', // Index 2 (Deep Maroon/Brick)
+    '#1c403d', // Index 3 (Dark Teal/Pine)
+    '#253050'  // Index 4 (Slate Blue/Cosmic)
+  ],
+};
+
+/* === CHANGELOG DATA === */
+const CHANGELOG = [
+    { version: '2.7', date: 'Nov 2, 2025', changes: [
+        '**BALANCE:** **Shield** duration increased from 3s to **8s**.',
+        '**BALANCE:** **Double Score** (Lemon) duration increased from 3s to **5s**.',
+        '**INFO:** Updated Power-up tab descriptions to reflect new durations.'
+    ]},
+    { version: '2.6', date: 'Nov 2, 2025', changes: [
+        '**UI:** Implemented vertical scrolling for the changelog section to prevent excessive panel length.',
+        '**INFO:** Added all previous development versions to the changelog history.'
+    ]},
+    { version: '2.5', date: 'Nov 2, 2025', changes: [
+        '**UI:** Added a dedicated "Power-ups" section to the menu with detailed descriptions for all items.'
+    ]},
+    { version: '2.4', date: 'Nov 2, 2025', changes: [
+        '**UI:** Moved the Menu/Controls bar **above** the game area to prevent accidental activation during play.',
+        '**UI:** Redesigned the Menu into a clean **tabbed system** (Game Info, Changelog, Support) for better organization.'
+    ]},
+    { version: '2.3', date: 'Nov 2, 2025', changes: [
+        '**FIXED** Critical bug preventing the game from restarting after game over.'
+    ]},
+    { version: '2.2', date: 'Nov 2, 2025', changes: [
+        '**FIXED** Critical bug: Items no longer instantly fall and register as "missed" when resuming the game after a pause. The animation loop is now correctly halted on pause.'
+    ]},
+    { version: '2.1', date: 'Nov 2, 2025', changes: [
+        '**FEATURE:** Added **Magnet** (🧲) power-up to pull stars and repel bombs.',
+        '**FEATURE:** Added **Triple Multiplier** (🏆) power-up. Stacks with Double Score for x6 points.'
+    ]},
+    { version: '2.0', date: 'Nov 2, 2025', changes: [
+        '**FEATURE:** Implemented all core power-ups: **Shield** (🛡️), **Double Score** (🍋), **Time Slow** (⏳), and **Nuke** (☢️).',
+        '**UI:** Added separate timers for each active power-up with a "warn" state at 5 seconds.',
+        '**UX:** Added ability to pause/resume game using the **Spacebar**.'
+    ]},
+    { version: '1.2', date: 'undefined', changes: [
+        '**FIXED** Fixed game breaking bug where the game timer would continue during pause and immediately trigger game over when resumed.'
+    ]},
+    { version: '1.1', date: 'undefined', changes: [
+        '**UI:** Added visual feedback for level increases (Speed Note).',
+        '**UI:** Added the Next Level Countdown timer.',
+        '**CORE:** Implemented increasing **item fall speed** with level.'
+    ]},
+    { version: '1.0', date: 'undefined', changes: [
+        '**Initial Release.** Core mechanics implemented: Catch Stars (⭐), Avoid Bombs (💣), Scoring, Missing logic, and High Score tracking.'
+    ]},
+];
+
+
+/* === STATE (omitted for brevity) === */
+let score = 0;
+let highScore = Number(localStorage.getItem('highScore') || 0);
+let missed = 0;
+let level = 1;
+let totalSeconds = 0;
+
+let gameRunning = false;
+let paused = false;
+let stopClickCount = 0;
+
+let dropInterval = CONFIG.initialDropInterval;
+let spawnTimerId = null;
+let levelTimerId = null;
+
+let shieldActive = false, shieldRemaining = 0, shieldTimerId = null;
+let doubleActive = false, doubleRemaining = 0, doubleTimerId = null;
+let slowTimeActive = false, slowTimeRemaining = 0, slowTimerId = null;
+let magnetActive = false, magnetRemaining = 0, magnetTimerId = null;
+let multiplierActive = false, multiplierRemaining = 0, multiplierTimerId = null; 
+
+let vibrationOn = true;
+
+/* === DOM refs (omitted for brevity) === */
+const gameArea = document.getElementById('gameArea');
+const basket = document.getElementById('basket');
+const scoreEl = document.getElementById('score');
+const highScoreEl = document.getElementById('highScore');
+const missedEl = document.getElementById('missed');
+const levelEl = document.getElementById('levelDisplay');
+const timeEl = document.getElementById('timeDisplay');
+const shieldTimerEl = document.getElementById('shieldTimer');
+const doubleTimerEl = document.getElementById('doubleTimer');
+const slowTimerEl = document.getElementById('slowTimer');
+const magnetTimerEl = document.getElementById('magnetTimer');
+const multiplierTimerEl = document.getElementById('multiplierTimer'); 
+const speedNoteEl = document.getElementById('speedNote');
+const nextLevelEl = document.getElementById('nextLevel');
+const popContainer = document.getElementById('popContainer');
+
+const overlay = document.getElementById('overlay');
+const startScreen = document.getElementById('startScreen');
+const pauseScreen = document.getElementById('pauseScreen');
+const gameOverScreen = document.getElementById('gameOverScreen'); 
+const finalScoreEl = document.getElementById('finalScore'); 
+const finalTimeEl = document.getElementById('finalTime'); 
+const highScoreMessageEl = document.getElementById('highScoreMessage'); 
+
+const startBtn = document.getElementById('startBtn');
+const resumeBtn = document.getElementById('resumeBtn');
+const stopFromOverlayBtn = document.getElementById('stopFromOverlay');
+const restartBtn = document.getElementById('restartBtn'); 
+
+const pauseBtn = document.getElementById('pauseBtn');
+const stopBtn = document.getElementById('stopBtn');
+const menuBtn = document.getElementById('menuBtn');
+const menuPanel = document.getElementById('menuPanel');
+const changelogContentEl = document.getElementById('changelogContent'); 
+
+const musicBtn = document.getElementById('musicBtn');
+const vibrateBtn = document.getElementById('vibrateBtn');
+const bgMusic = document.getElementById('bgMusic');
+
+/* init HUD (omitted for brevity) */
+scoreEl.textContent = score;
+highScoreEl.textContent = highScore;
+missedEl.textContent = missed;
+levelEl.textContent = level;
+timeEl.textContent = '00:00';
+
+/* === Initial Setup (omitted for brevity) === */
+window.addEventListener('load', () => {
+  const title = document.getElementById('startTitle');
+  const cta = document.getElementById('startBtn');
+  setTimeout(()=> title.classList.add('show'), 120);
+  setTimeout(()=> cta.classList.add('show'), 420);
+  initChangelog(); 
+});
+function initChangelog() {
+    let html = '';
+    CHANGELOG.forEach(log => {
+        html += `<div style="font-weight:700;margin-top:12px;margin-bottom:4px">v${log.version} (${log.date})</div>`;
+        html += `<ul>`;
+        log.changes.forEach(change => {
+            html += `<li>${change}</li>`;
+        });
+        html += `</ul>`;
+    });
+    changelogContentEl.innerHTML = html;
+}
+
+/* === Helpers (omitted for brevity) === */
+function formatTime(s){ const m = Math.floor(s/60).toString().padStart(2,'0'); const sec = (s%60).toString().padStart(2,'0'); return `${m}:${sec}`; }
+
+function showPop(text, color = '', duration = 900){
+  const el = document.createElement('div'); el.className = 'pop'; el.textContent = text;
+  el.style.left = Math.max(6, (basket.offsetLeft + basket.clientWidth/2 - 29)) + 'px';
+  el.style.top = Math.max(6, (basket.offsetTop - 18)) + 'px';
+  if (color) el.style.color = color; popContainer.appendChild(el);
+  requestAnimationFrame(()=> { el.style.opacity = '1'; el.style.transform = 'translateY(-18px)'; });
+  setTimeout(()=> { el.style.opacity = '0'; el.style.transform = 'translateY(-40px)'; setTimeout(()=> el.remove(), 350); }, duration);
+}
+function vib(ms){ if (vibrationOn && navigator.vibrate) navigator.vibrate(ms); }
+
+function stopItemAnimationAndRemove(el) {
+  if (el.dataset.rafId) {
+    cancelAnimationFrame(parseInt(el.dataset.rafId)); 
+    el.dataset.rafId = ''; 
+  }
+  if (activeItems.has(el)) {
+    activeItems.delete(el);
+    el.remove();
+  }
+}
+function computeBasketMaxSpeed(fallDurationMs){
+  const base = CONFIG.basketBaseSpeed * (1000 / Math.max(300, fallDurationMs));
+  const pxPerSecond = Math.max(220, (base * CONFIG.basketSpeedScale * gameArea.clientWidth * 1.2));
+  return pxPerSecond;
+}
+
+/* === Basket Movement (omitted for brevity) === */
+let basketTargetX = null;
+let basketMoving = false;
+gameArea.addEventListener('click', (ev)=>{ 
+  if (!gameRunning || paused) return; 
+  const rect = gameArea.getBoundingClientRect(); 
+  const x = ev.clientX - rect.left - (basket.clientWidth/2); 
+  const clamped = Math.max(0, Math.min(x, rect.width - basket.clientWidth)); 
+  basketTargetX = clamped; 
+  basketMoving = true; 
+});
+window.addEventListener('mousemove', (ev)=>{ 
+  if (!gameRunning || paused) return; 
+  const rect = gameArea.getBoundingClientRect(); 
+  if (ev.clientY >= rect.top && ev.clientY <= rect.bottom && ev.clientX >= rect.left && ev.clientX <= rect.right){ 
+    const x = ev.clientX - rect.left - (basket.clientWidth/2); 
+    const clamped = Math.max(0, Math.min(x, rect.width - basket.clientWidth)); 
+    basket.style.left = clamped + 'px'; basketTargetX = null; basketMoving = false; 
+  }
+});
+gameArea.addEventListener('touchstart', (ev)=>{ 
+  if (!gameRunning || paused) return; 
+  const rect = gameArea.getBoundingClientRect(); 
+  const t = ev.touches[0]; 
+  const x = t.clientX - rect.left - (basket.clientWidth/2); 
+  basketTargetX = Math.max(0, Math.min(x, rect.width - basket.clientWidth)); 
+  basketMoving = true; 
+});
+function basketMoveLoop(){
+  if (!gameRunning) return;
+  if (!paused && basketMoving && basketTargetX !== null){
+    let fallDuration = Math.max(CONFIG.minFallDuration, CONFIG.baseFallDuration - (level-1) * CONFIG.fallDurationDecreasePerLevel);
+    const maxSpeedPxS = computeBasketMaxSpeed(fallDuration); 
+    const dt = 1/60; const movePx = maxSpeedPxS * dt;
+    const cur = parseFloat(getComputedStyle(basket).left || (gameArea.clientWidth/2 - basket.clientWidth/2));
+    const diff = basketTargetX - cur;
+    if (Math.abs(diff) <= movePx){ basket.style.left = basketTargetX + 'px'; basketMoving = false; basketTargetX = null; }
+    else { const dir = diff > 0 ? 1 : -1; basket.style.left = (cur + dir * movePx) + 'px'; }
+  }
+  if (gameRunning) requestAnimationFrame(basketMoveLoop);
+}
+
+/* === Spawning & Animating Items (omitted for brevity) === */
+const activeItems = new Set();
+function spawnItem(){
+  if (!gameRunning || paused) return;
+  const rnd = Math.random();
+  let type = 'star';
+  if (rnd < 0.08) type = 'shield';      
+  else if (rnd < 0.24) type = 'bomb';   
+  else if (rnd < 0.29) type = 'lemon';  
+  else if (rnd < 0.33) type = 'time';   
+  else if (rnd < 0.35) type = 'nuke';   
+  else if (rnd < 0.37) type = 'magnet'; 
+  else if (rnd < 0.39) type = 'multiplier'; 
+  
+  const el = document.createElement('div');
+  el.className = 'item';
+  el.dataset.type = type;
+  el.dataset.progress = '0';        
+  el.dataset.paused = 'false';      
+  
+  const icons = { star:'⭐', bomb:'💣', lemon:'🍋', shield:'🛡️', time:'⏳', nuke:'☢️', magnet:'🧲', multiplier:'🏆' };
+  el.textContent = icons[type];
+  const left = Math.floor(Math.random() * (gameArea.clientWidth - 30));
+  el.style.left = left + 'px';
+  el.style.top = '-40px';
+  gameArea.appendChild(el);
+  animateItem(el); 
+}
+function animateItem(el){
+  activeItems.add(el);
+  const totalDistance = gameArea.clientHeight + 80;
+  const type = el.dataset.type; 
+  let start = null;
+  let stopped = false; 
+  const baseRawDuration = CONFIG.baseFallDuration - (level-1) * CONFIG.fallDurationDecreasePerLevel;
+  const baseDuration = Math.max(CONFIG.minFallDuration, baseRawDuration);
+  let lastActiveDuration = baseDuration;
+
+  function step(ts){
+    let currentEffectiveDuration = baseDuration;
+    if (slowTimeActive) { currentEffectiveDuration /= CONFIG.slowTimeFactor; }
+    if (!start) {
+      const p = parseFloat(el.dataset.progress || '0');
+      start = ts - p * currentEffectiveDuration;
+      lastActiveDuration = currentEffectiveDuration;
+    }
+    if (!gameRunning){ 
+        if (!stopped) { stopped = true; stopItemAnimationAndRemove(el); } 
+        return; 
+    }
+    if (paused){
+      const elapsed = ts - start;
+      const prog = Math.min(1, elapsed / lastActiveDuration);
+      el.dataset.progress = String(prog);
+      el.dataset.paused = 'true';
+      return; 
+    } else {
+      if (el.dataset.paused === 'true' || currentEffectiveDuration !== lastActiveDuration){
+        const savedProg = parseFloat(el.dataset.progress || '0');
+        start = ts - savedProg * currentEffectiveDuration;
+        el.dataset.paused = 'false';
+      }
+    }
+    lastActiveDuration = currentEffectiveDuration;
+    const elapsed = ts - start;
+    const prog = Math.min(1, elapsed / currentEffectiveDuration);
+    el.dataset.progress = String(prog);
+    const y = prog * totalDistance;
+    let x = parseFloat(el.style.left); 
+    if (magnetActive && !paused) {
+        const basketCenter = parseFloat(basket.style.left) + (basket.clientWidth / 2);
+        const itemCenter = x + (el.clientWidth / 2);
+        const horizontalDiff = basketCenter - itemCenter; 
+        const magnetForce = (level * 0.005) * gameArea.clientWidth; 
+        if (type !== 'bomb') {
+            const moveX = Math.sign(horizontalDiff) * Math.min(magnetForce, Math.abs(horizontalDiff));
+            x += moveX;
+        } else {
+            const repelMoveX = Math.sign(horizontalDiff) * magnetForce * -0.5; 
+            x += repelMoveX;
+        }
+        x = Math.max(0, Math.min(x, gameArea.clientWidth - el.clientWidth));
+        el.style.left = x + 'px';
+    }
+    el.style.transform = `translateY(${y}px)`;
+    if (prog < 1){
+      if (checkCollision(el, basket)){
+        handleCatch(type);
+        if (type !== 'star') showPopForType(type); 
+        if (!stopped) { stopped = true; stopItemAnimationAndRemove(el); }
+        return;
+      }
+      el.dataset.rafId = requestAnimationFrame(step); 
+    } else {
+      if (!stopped) { stopped = true; stopItemAnimationAndRemove(el); }
+      if (type === 'star' && gameRunning && !paused){
+        missed++; missedEl.textContent = missed;
+        showPop('-1 (miss)', '#ffdddd', 700);
+        if (missed >= 20) gameArea.style.boxShadow = '0 0 30px rgba(255,0,0,0.35)';
+        if (missed >= 25) stopGame();
+      }
+    }
+  }
+  el.dataset.rafId = requestAnimationFrame(step); 
+}
+
+function checkCollision(itemEl, basketEl){
+  if (!itemEl || !basketEl) return false;
+  const ir = itemEl.getBoundingClientRect();
+  const br = basketEl.getBoundingClientRect();
+  return !(ir.bottom < br.top || ir.top > br.bottom || ir.right < br.left || ir.left > br.right);
+}
+function showPopForType(type){
+  let popText = ''; let color = '';
+  if (type === 'star') return; 
+  else if (type === 'bomb') { popText = shieldActive ? '+1 (shielded)' : '💥 Bomb!'; color = '#ff9b9b'; }
+  else if (type === 'shield') { popText = 'Shield!'; }
+  else if (type === 'lemon') { popText = 'Double!'; }
+  else if (type === 'time') { popText = 'Time Slow!'; color = 'var(--time-slow)'; } 
+  else if (type === 'nuke') { popText = 'Wipeout Ready!'; color = 'var(--nuke)'; } 
+  else if (type === 'magnet') { popText = 'Magnet Pull!'; color = 'var(--magnet-color)'; }
+  else if (type === 'multiplier') { popText = 'Triple Score!'; color = 'var(--multiplier-color)'; } 
+  showPop(popText, color, 900); vib(30);
+}
+
+/* === Power-ups, Handle catches, Level Theme (UPDATED) === */
+function activateShield(){
+  shieldActive = true; 
+  shieldRemaining = CONFIG.shieldDuration; // Uses new 8s duration
+  shieldTimerEl.textContent = `🛡️ Shield: ${shieldRemaining}s`; shieldTimerEl.classList.remove('hidden'); shieldTimerEl.classList.remove('warn');
+  if (shieldTimerId) clearInterval(shieldTimerId);
+  shieldTimerId = setInterval(()=> { 
+    if (!gameRunning || paused) return; 
+    shieldRemaining--; 
+    shieldTimerEl.textContent = `🛡️ Shield: ${shieldRemaining}s`; 
+    if (shieldRemaining <= CONFIG.powerupWarnSeconds) shieldTimerEl.classList.add('warn'); 
+    if (shieldRemaining <= 0){ clearInterval(shieldTimerId); shieldActive = false; shieldTimerEl.classList.add('hidden'); shieldTimerEl.classList.remove('warn'); } 
+  }, 1000);
+}
+function activateDouble(){
+  doubleActive = true; 
+  doubleRemaining = CONFIG.doubleDuration; // Uses new 5s duration
+  doubleTimerEl.textContent = `🍋 Double: ${doubleRemaining}s`; doubleTimerEl.classList.remove('hidden'); doubleTimerEl.classList.remove('warn');
+  if (doubleTimerId) clearInterval(doubleTimerId);
+  doubleTimerId = setInterval(()=> { 
+    if (!gameRunning || paused) return; 
+    doubleRemaining--; 
+    doubleTimerEl.textContent = `🍋 Double: ${doubleRemaining}s`; 
+    if (doubleRemaining <= CONFIG.powerupWarnSeconds) doubleTimerEl.classList.add('warn'); 
+    if (doubleRemaining <= 0){ clearInterval(doubleTimerId); doubleActive = false; doubleTimerEl.classList.add('hidden'); doubleTimerEl.classList.remove('warn'); } 
+  }, 1000);
+}
+function deactivateSlowTime() { slowTimeActive = false; slowTimerEl.classList.add('hidden'); slowTimerEl.classList.remove('warn'); }
+function activateSlowTime(){
+    if (slowTimeActive) { slowTimeRemaining = CONFIG.slowTimeDuration; slowTimerEl.classList.remove('warn'); return; }
+    slowTimeActive = true; slowTimeRemaining = CONFIG.slowTimeDuration; slowTimerEl.textContent = `⏳ Slow: ${slowTimeRemaining}s`; slowTimerEl.classList.remove('hidden'); slowTimerEl.classList.remove('warn');
+    if (slowTimerId) clearInterval(slowTimerId);
+    slowTimerId = setInterval(()=> {
+        if (!gameRunning){ clearInterval(slowTimerId); if (slowTimeActive) deactivateSlowTime(); return; }
+        if (paused) return; slowTimeRemaining--; slowTimerEl.textContent = `⏳ Slow: ${slowTimeRemaining}s`; if (slowTimeRemaining <= CONFIG.powerupWarnSeconds) slowTimerEl.classList.add('warn');
+        if (slowTimeRemaining <= 0){ clearInterval(slowTimerId); deactivateSlowTime(); }
+    }, 1000);
+}
+function deactivateMagnet() { magnetActive = false; magnetTimerEl.classList.add('hidden'); magnetTimerEl.classList.remove('warn'); }
+function activateMagnet(){
+    if (magnetActive) { magnetRemaining = CONFIG.powerupDuration; magnetTimerEl.classList.remove('warn'); return; }
+    magnetActive = true; 
+    magnetRemaining = CONFIG.powerupDuration; // Uses base 3s duration
+    magnetTimerEl.textContent = `🧲 Magnet: ${magnetRemaining}s`; magnetTimerEl.classList.remove('hidden'); magnetTimerEl.classList.remove('warn');
+    if (magnetTimerId) clearInterval(magnetTimerId);
+    magnetTimerId = setInterval(()=> {
+        if (!gameRunning){ clearInterval(magnetTimerId); if (magnetActive) deactivateMagnet(); return; }
+        if (paused) return; magnetRemaining--; magnetTimerEl.textContent = `🧲 Magnet: ${magnetRemaining}s`; if (magnetRemaining <= CONFIG.powerupWarnSeconds) magnetTimerEl.classList.add('warn');
+        if (magnetRemaining <= 0){ clearInterval(magnetTimerId); deactivateMagnet(); }
+    }, 1000);
+}
+function deactivateMultiplier() { multiplierActive = false; multiplierTimerEl.classList.add('hidden'); multiplierTimerEl.classList.remove('warn'); }
+function activateMultiplier(){
+    if (multiplierActive) { multiplierRemaining = CONFIG.powerupDuration; multiplierTimerEl.classList.remove('warn'); return; }
+    multiplierActive = true; 
+    multiplierRemaining = CONFIG.powerupDuration; // Uses base 3s duration
+    multiplierTimerEl.textContent = `🏆 Multiplier: ${multiplierRemaining}s`; multiplierTimerEl.classList.remove('hidden'); multiplierTimerEl.classList.remove('warn');
+    if (multiplierTimerId) clearInterval(multiplierTimerId);
+    multiplierTimerId = setInterval(()=> {
+        if (!gameRunning){ clearInterval(multiplierTimerId); if (multiplierActive) deactivateMultiplier(); return; }
+        if (paused) return; multiplierRemaining--; multiplierTimerEl.textContent = `🏆 Multiplier: ${multiplierRemaining}s`; if (multiplierRemaining <= CONFIG.powerupWarnSeconds) multiplierTimerEl.classList.add('warn');
+        if (multiplierRemaining <= 0){ clearInterval(multiplierTimerId); deactivateMultiplier(); }
+    }, 1000);
+}
+function activateNuke() {
+    if (!gameRunning || paused) return;
+    let starsDestroyed = 0; const itemsToDestroy = Array.from(activeItems); 
+    const scoreFactor = (doubleActive ? 2 : 1) * (multiplierActive ? 3 : 1);
+    itemsToDestroy.forEach(el => {
+        const type = el.dataset.type;
+        if (type === 'star') { score += scoreFactor; starsDestroyed++; }
+        stopItemAnimationAndRemove(el); 
+    });
+    scoreEl.textContent = score;
+    const popText = starsDestroyed > 0 ? `NUKE! +${starsDestroyed * scoreFactor} Pts! (x${scoreFactor})` : `NUKE! Screen Cleared!`;
+    showPop(popText, 'var(--nuke)', 1500); vib([100, 50, 100]); 
+}
+function handleCatch(type){
+  let basePoints = 0; if (type === 'star') basePoints = 1;
+  if (doubleActive && basePoints > 0) basePoints *= 2; 
+  let multiplierBonus = 1; if (multiplierActive) multiplierBonus = 3;
+  const finalPoints = basePoints * multiplierBonus;
+  if (type === 'star'){ 
+    score += finalPoints; scoreEl.textContent = score; 
+    let popText = multiplierActive ? (doubleActive ? `+6 (x6!)` : `+3 (x3)`) : (doubleActive ? `+2` : `+1`);
+    showPop(popText, '', 700); 
+  }
+  else if (type === 'bomb'){ if (!shieldActive){ stopGame(); return; } else { score += 1; scoreEl.textContent = score; } }
+  else if (type === 'shield'){ if (!shieldActive) activateShield(); else { score += 1; scoreEl.textContent = score; } }
+  else if (type === 'lemon'){ if (!doubleActive){ score += 1; scoreEl.textContent = score; activateDouble(); } else { score += 2; scoreEl.textContent = score; } }
+  else if (type === 'time'){ if (!slowTimeActive) activateSlowTime(); else { score += 1; scoreEl.textContent = score; } } 
+  else if (type === 'nuke'){ activateNuke(); }
+  else if (type === 'magnet'){ if (!magnetActive) activateMagnet(); else { score += 1; scoreEl.textContent = score; } }
+  else if (type === 'multiplier'){ if (!multiplierActive) activateMultiplier(); else { score += 1; scoreEl.textContent = score; } }
+}
+function updateLevelTheme(currentLevel) {
+    const colorIndex = (currentLevel - 1) % CONFIG.levelBackgrounds.length;
+    const newColor = CONFIG.levelBackgrounds[colorIndex];
+    gameArea.style.backgroundColor = newColor;
+}
+
+/* === Game lifecycle (start/stop/pause/resume) (omitted for brevity) === */
+function startGame(){
+  score = 0; missed = 0; level = 1; totalSeconds = 0; dropInterval = CONFIG.initialDropInterval;
+  scoreEl.textContent = score; missedEl.textContent = missed; levelEl.textContent = level; timeEl.textContent = formatTime(totalSeconds);
+  updateLevelTheme(1); 
+  // Reset power-up states
+  shieldActive = doubleActive = slowTimeActive = magnetActive = multiplierActive = false; 
+  shieldRemaining = doubleRemaining = slowTimeRemaining = magnetRemaining = multiplierRemaining = 0; 
+  shieldTimerEl.classList.add('hidden'); doubleTimerEl.classList.add('hidden'); slowTimerEl.classList.add('hidden'); magnetTimerEl.classList.add('hidden'); multiplierTimerEl.classList.add('hidden'); 
+  gameArea.style.boxShadow = ''; clearAllIntervals();
+  gameRunning = true; paused = false; stopClickCount = 0;
+  startScreen.style.display = 'none'; pauseScreen.style.display = 'none'; gameOverScreen.style.display = 'none'; 
+  overlay.classList.add('hidden');
+  pauseBtn.style.display = 'inline-block'; stopBtn.style.display = 'inline-block';
+  requestAnimationFrame(basketMoveLoop);
+  spawnTimerId = setInterval(()=> { if (gameRunning && !paused) spawnItem(); }, dropInterval);
+  levelTimerId = setInterval(()=> {
+    if (!gameRunning || paused) return;
+    totalSeconds++; timeEl.textContent = formatTime(totalSeconds);
+    const secondsToNext = CONFIG.levelIncreaseSeconds - (totalSeconds % CONFIG.levelIncreaseSeconds);
+    if (secondsToNext <= CONFIG.nextLevelCountdownSeconds){
+      nextLevelEl.textContent = `Next level in ${secondsToNext}...`; nextLevelEl.classList.add('show');
+      if (secondsToNext === 1){ nextLevelEl.style.transition = 'opacity .45s ease'; setTimeout(()=> nextLevelEl.classList.remove('show'), 400); }
+    } else { nextLevelEl.classList.remove('show'); }
+    if (totalSeconds % CONFIG.levelIncreaseSeconds === 0){
+      level++; levelEl.textContent = level; updateLevelTheme(level); 
+      if (level <= CONFIG.levelCap){
+        dropInterval = Math.max(CONFIG.minDropInterval, dropInterval - CONFIG.dropIntervalDecreasePerLevel);
+        if (spawnTimerId){ clearInterval(spawnTimerId); spawnTimerId = setInterval(()=> { if (gameRunning && !paused) spawnItem(); }, dropInterval); }
+        showSpeedNote(`Level ${level} (${dropInterval} ms)`);
+      } else { showSpeedNote(`Level ${level} (Max Speed)`); }
+    }
+  }, 1000);
+  if (musicBtn.dataset.on !== 'false') bgMusic.play();
+}
+function stopGame(){
+  gameRunning = false; paused = false; clearAllIntervals();
+  for (const el of Array.from(activeItems)) stopItemAnimationAndRemove(el);
+  bgMusic.pause(); bgMusic.currentTime = 0;
+  let isNewHighScore = false;
+  if (score > highScore){ 
+    highScore = score; localStorage.setItem('highScore', highScore); highScoreEl.textContent = highScore; isNewHighScore = true;
+  }
+  finalScoreEl.textContent = score;
+  finalTimeEl.textContent = formatTime(totalSeconds);
+  highScoreMessageEl.style.display = isNewHighScore ? 'block' : 'none';
+  overlay.classList.remove('hidden');
+  startScreen.style.display = 'none'; pauseScreen.style.display = 'none';
+  gameOverScreen.style.display = 'flex';
+  setTimeout(() => gameOverScreen.classList.add('show'), 50);
+  pauseBtn.style.display = 'none'; stopBtn.style.display = 'none';
+}
+function togglePause(){
+  if (!gameRunning) return; paused = !paused;
+  if (paused){
+    startScreen.style.display = 'none'; gameOverScreen.style.display = 'none'; pauseScreen.style.display = 'flex'; overlay.classList.remove('hidden'); pauseBtn.textContent = '▶️ Resume';
+    Array.from(activeItems).forEach(el => { if (el.dataset.rafId) { cancelAnimationFrame(parseInt(el.dataset.rafId)); el.dataset.rafId = ''; } });
+  } else {
+    overlay.classList.add('hidden'); pauseScreen.style.display = 'none'; pauseBtn.textContent = '⏸️ Pause';
+    Array.from(activeItems).forEach(el => { if (!el.dataset.rafId) { animateItem(el); } });
+  }
+}
+
+let speedNoteTimeout = null;
+function showSpeedNote(text){
+  speedNoteEl.textContent = text; speedNoteEl.classList.add('show');
+  clearTimeout(speedNoteTimeout);
+  speedNoteTimeout = setTimeout(()=> speedNoteEl.classList.remove('show'), CONFIG.speedNoteFadeMs);
+}
+function clearAllIntervals(){
+  if (spawnTimerId){ clearInterval(spawnTimerId); spawnTimerId = null; }
+  if (levelTimerId){ clearInterval(levelTimerId); levelTimerId = null; }
+  if (shieldTimerId){ clearInterval(shieldTimerId); shieldTimerId = null; }
+  if (doubleTimerId){ clearInterval(doubleTimerId); doubleTimerId = null; }
+  if (slowTimerId){ clearInterval(slowTimerId); slowTimerId = null; } 
+  if (magnetTimerId){ clearInterval(magnetTimerId); magnetTimerId = null; }
+  if (multiplierTimerId){ clearInterval(multiplierTimerId); multiplierTimerId = null; }
+}
+
+/* === UI wiring === */
+// New Menu Section Logic
+function showMenuSection(sectionId) {
+    document.querySelectorAll('.menu-content .section').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('.menu-tabs .menu-tab').forEach(el => el.classList.remove('active'));
+
+    document.getElementById(sectionId + 'Section').classList.remove('hidden');
+    document.querySelector(`.menu-tabs button[data-section="${sectionId}"]`).classList.add('active');
+}
+
+startBtn.addEventListener('click', ()=> { startGame(); });
+resumeBtn.addEventListener('click', ()=> { if (gameRunning){ togglePause(); }});
+stopFromOverlayBtn.addEventListener('click', ()=> { stopGame(); });
+restartBtn.addEventListener('click', ()=> { gameOverScreen.classList.remove('show'); setTimeout(startGame, 400); }); 
+pauseBtn.addEventListener('click', ()=> { if (!gameRunning) return; togglePause(); });
+stopBtn.addEventListener('click', ()=> {
+  if (!gameRunning) return;
+  stopClickCount++;
+  if (stopClickCount === 2){ stopGame(); stopClickCount = 0; } else { stopBtn.textContent = 'Stop (tap twice)'; setTimeout(()=> { if (gameRunning) stopBtn.textContent = 'Stop'; }, 1800); }
+});
+
+menuBtn.addEventListener('click', ()=> { 
+    if (menuPanel.style.display === 'none'){
+        menuPanel.style.display = 'block';
+        showMenuSection('info'); // Default to Game Info when opening
+    } else {
+        menuPanel.style.display = 'none';
+    }
+});
+document.querySelectorAll('.menu-tabs .menu-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+        showMenuSection(tab.dataset.section);
+    });
+});
+
+musicBtn.dataset.on = 'true';
+musicBtn.addEventListener('click', ()=> { musicBtn.dataset.on = musicBtn.dataset.on === 'true' ? 'false' : 'true'; musicBtn.textContent = musicBtn.dataset.on === 'true' ? '🎵' : '🔇'; if (musicBtn.dataset.on === 'false'){ bgMusic.pause(); bgMusic.currentTime = 0; } });
+vibrateBtn.addEventListener('click', ()=> { vibrationOn = !vibrationOn; vibrateBtn.textContent = vibrationOn ? '🔔' : '🔕'; });
+window.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); if (gameRunning) togglePause(); } });
+window.addEventListener('beforeunload', ()=> { clearAllIntervals(); bgMusic.pause(); });
+
+(function initBasketPosition(){
+  const rect = gameArea.getBoundingClientRect();
+  const startX = Math.max(0, rect.width/2 - (basket.clientWidth/2));
+  basket.style.left = startX + 'px';
+})();
+</script>
+</body>
+</html>
